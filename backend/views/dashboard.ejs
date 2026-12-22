@@ -22,11 +22,31 @@
     .guests-list li { margin-bottom: 0.2rem; }
     .empty { text-align: center; color: #999; padding: 3rem; }
     .timestamp { font-size: 0.8rem; color: #999; }
-    .ignored-row { opacity: 0.45; background: #f9f9f9; }
-    .btn-ignore { font-size: 0.75rem; padding: 0.2rem 0.5rem; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; background: #fff; color: #666; }
-    .btn-ignore:hover { background: #eee; }
-    .btn-ignore.active { border-color: #f59e0b; color: #f59e0b; }
-    .btn-ignore.active:hover { background: #fef3c7; }
+    .btn { font-size: 0.75rem; padding: 0.2rem 0.5rem; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; background: #fff; color: #666; margin-right: 0.35rem; }
+    .btn:hover { background: #eee; }
+    .btn-delete { color: #b91c1c; border-color: #fca5a5; }
+    .btn-delete:hover { background: #fee2e2; }
+    .btn-restore { color: #15803d; border-color: #86efac; }
+    .btn-restore:hover { background: #d1fae5; }
+    .btn-primary { background: #1c1917; border-color: #1c1917; color: #fff; }
+    .btn-primary:hover { background: #44403c; }
+    /* Soft-deleted entries, listed separately at the bottom */
+    .deleted-section { margin-top: 2rem; }
+    .deleted-section h2 { font-size: 1rem; color: #666; margin-bottom: 0.75rem; }
+    /* Edit modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 10; }
+    .modal-backdrop[hidden] { display: none; }
+    .modal { background: #fff; border-radius: 8px; padding: 1.5rem; width: 100%; max-width: 480px; max-height: 90vh; overflow: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+    .modal h2 { font-size: 1.1rem; margin-bottom: 1rem; }
+    .field { display: block; margin-bottom: 0.9rem; font-size: 0.85rem; font-weight: 600; }
+    .field input, .field select, .field textarea { display: block; width: 100%; margin-top: 0.25rem; padding: 0.5rem; border: 1px solid #d6d3d1; border-radius: 4px; font: inherit; font-weight: 400; }
+    .field textarea { min-height: 5rem; resize: vertical; }
+    .guests-fieldset { border: 1px solid #e5e2dd; border-radius: 4px; padding: 0.75rem; margin-bottom: 0.9rem; }
+    .guests-fieldset legend { font-size: 0.85rem; font-weight: 600; padding: 0 0.35rem; }
+    .guest-row { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+    .guest-row input { flex: 1; min-width: 0; padding: 0.5rem; border: 1px solid #d6d3d1; border-radius: 4px; font: inherit; font-size: 0.9rem; }
+    .form-error { color: #b91c1c; font-size: 0.85rem; margin-bottom: 0.75rem; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
   </style>
 </head>
 <body>
@@ -51,8 +71,10 @@
     </div>
   </div>
 
-  <% if (rsvps.length === 0) { %>
+  <% if (rsvps.length === 0 && deleted.length === 0) { %>
     <div class="empty">Noch keine RSVPs eingegangen.</div>
+  <% } else if (rsvps.length === 0) { %>
+    <div class="empty">Keine aktiven Einträge.</div>
   <% } else { %>
     <table>
       <thead>
@@ -68,7 +90,7 @@
       </thead>
       <tbody>
         <% rsvps.forEach(r => { %>
-          <tr class="<%= r.ignored ? 'ignored-row' : '' %>">
+          <tr>
             <td><strong><%= r.name %></strong></td>
             <td><span class="badge badge-<%= r.attending ? 'yes' : 'no' %>"><%= r.attending_label %></span></td>
             <td><%= r.food_preference || '—' %></td>
@@ -86,31 +108,213 @@
             <td><%= r.message || '—' %></td>
             <td class="timestamp"><%= new Date(r.created_at).toLocaleString('de-DE') %></td>
             <td>
-              <button class="btn-ignore <%= r.ignored ? 'active' : '' %>" data-id="<%= r.id %>" data-ignored="<%= r.ignored %>">
-                <%= r.ignored ? 'Aktivieren' : 'Ignorieren' %>
-              </button>
+              <button class="btn" data-action="edit" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">Bearbeiten</button>
+              <button class="btn btn-delete" data-action="delete" data-id="<%= r.id %>">Löschen</button>
             </td>
           </tr>
         <% }) %>
       </tbody>
     </table>
   <% } %>
+
+  <div class="deleted-section">
+    <h2>Gelöschte Einträge (<%= deleted.length %>)</h2>
+    <% if (deleted.length === 0) { %>
+      <div class="empty">Keine.</div>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Teilnahme</th>
+            <th>Essen</th>
+            <th>Weitere Gäste</th>
+            <th>Nachricht</th>
+            <th>Eingegangen</th>
+            <th>Aktionen</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% deleted.forEach(r => { %>
+            <tr>
+              <td><strong><%= r.name %></strong></td>
+              <td><span class="badge badge-<%= r.attending ? 'yes' : 'no' %>"><%= r.attending_label %></span></td>
+              <td><%= r.food_preference || '—' %></td>
+              <td>
+                <% if (r.additional_guests && r.additional_guests.length > 0) { %>
+                  <ul class="guests-list">
+                    <% r.additional_guests.forEach(g => { %>
+                      <li><%= g.name %><%= g.food_preference ? ' — ' + g.food_preference : '' %></li>
+                    <% }) %>
+                  </ul>
+                <% } else { %>
+                  —
+                <% } %>
+              </td>
+              <td><%= r.message || '—' %></td>
+              <td class="timestamp"><%= new Date(r.created_at).toLocaleString('de-DE') %></td>
+              <td>
+                <button class="btn" data-action="edit" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">Bearbeiten</button>
+                <button class="btn btn-restore" data-action="restore" data-id="<%= r.id %>">Wiederherstellen</button>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </div>
+
+  <div class="modal-backdrop" id="edit-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+      <h2 id="edit-title">RSVP bearbeiten</h2>
+      <form id="edit-form">
+        <label class="field">Name
+          <input name="name" required>
+        </label>
+        <label class="field">Teilnahme
+          <select name="attending">
+            <option value="true">Ja</option>
+            <option value="false">Nein</option>
+          </select>
+        </label>
+        <label class="field">Essen
+          <input name="food_preference">
+        </label>
+        <label class="field">Nachricht
+          <textarea name="message"></textarea>
+        </label>
+        <fieldset class="guests-fieldset">
+          <legend>Weitere Gäste</legend>
+          <div id="guest-list"></div>
+          <button type="button" class="btn" id="add-guest">+ Gast hinzufügen</button>
+        </fieldset>
+        <p class="form-error" id="form-error" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="cancel-edit">Abbrechen</button>
+          <button type="submit" class="btn btn-primary">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
 <script>
-  document.querySelectorAll('.btn-ignore').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.id;
-      const ignored = btn.dataset.ignored === 'true';
-      try {
-        const res = await fetch('/api/rsvp/' + id, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ignored: !ignored }),
-        });
-        if (res.ok) location.reload();
-      } catch (e) {
-        alert('Fehler beim Aktualisieren.');
-      }
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  async function patch(id, body) {
+    const res = await fetch('/api/rsvp/' + id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     });
+    if (res.ok) location.reload();
+    return res;
+  }
+
+  // --- Delete (2-step via confirm) / restore ---
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const id = btn.dataset.id;
+
+    if (btn.dataset.action === 'delete') {
+      if (!confirm('Diesen Eintrag wirklich löschen?')) return;
+      try {
+        const res = await patch(id, { ignored: true });
+        if (!res.ok) alert('Fehler beim Löschen.');
+      } catch (err) {
+        alert('Fehler beim Löschen.');
+      }
+    }
+
+    if (btn.dataset.action === 'restore') {
+      try {
+        const res = await patch(id, { ignored: false });
+        if (!res.ok) alert('Fehler beim Wiederherstellen.');
+      } catch (err) {
+        alert('Fehler beim Wiederherstellen.');
+      }
+    }
+  });
+
+  // --- Edit modal ---
+  const modal = document.getElementById('edit-modal');
+  const form = document.getElementById('edit-form');
+  const guestList = document.getElementById('guest-list');
+  const formError = document.getElementById('form-error');
+  const nameInput = form.querySelector('[name="name"]');
+  const attendingSelect = form.querySelector('[name="attending"]');
+  const foodInput = form.querySelector('[name="food_preference"]');
+  const messageInput = form.querySelector('[name="message"]');
+  let editingId = null;
+
+  function guestRow(g) {
+    g = g || {};
+    const div = document.createElement('div');
+    div.className = 'guest-row';
+    div.innerHTML =
+      '<input placeholder="Name" value="' + esc(g.name) + '">' +
+      '<input placeholder="Essen" value="' + esc(g.food_preference) + '">' +
+      '<button type="button" class="btn">Entfernen</button>';
+    div.querySelector('button').addEventListener('click', () => div.remove());
+    return div;
+  }
+
+  document.getElementById('add-guest').addEventListener('click', () => guestList.appendChild(guestRow()));
+
+  function closeModal() {
+    modal.hidden = true;
+    formError.hidden = true;
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action="edit"]');
+    if (!btn) return;
+    const r = JSON.parse(btn.dataset.rsvp);
+    editingId = r.id;
+    nameInput.value = r.name;
+    attendingSelect.value = String(r.attending);
+    foodInput.value = r.food_preference || '';
+    messageInput.value = r.message || '';
+    guestList.innerHTML = '';
+    (r.additional_guests || []).forEach(g => guestList.appendChild(guestRow(g)));
+    formError.hidden = true;
+    modal.hidden = false;
+    nameInput.focus();
+  });
+
+  document.getElementById('cancel-edit').addEventListener('click', closeModal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = {
+      name: nameInput.value,
+      attending: attendingSelect.value === 'true',
+      food_preference: foodInput.value,
+      message: messageInput.value,
+      additional_guests: [...guestList.querySelectorAll('.guest-row')].map(row => {
+        const inputs = row.querySelectorAll('input');
+        return { name: inputs[0].value.trim(), food_preference: inputs[1].value.trim() };
+      }).filter(g => g.name),
+    };
+    try {
+      const res = await fetch('/api/rsvp/' + editingId, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        location.reload();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      formError.textContent = data.error || 'Fehler beim Speichern.';
+      formError.hidden = false;
+    } catch (err) {
+      formError.textContent = 'Fehler beim Speichern.';
+      formError.hidden = false;
+    }
   });
 </script>
 </body>

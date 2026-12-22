@@ -12,7 +12,9 @@ router.get('/', basicAuth, async (req, res) => {
       attending_label: r.attending ? 'Ja' : 'Nein',
     }));
 
+    // `ignored` rows are soft-deleted: shown separately at the bottom, excluded from stats
     const activeRsvps = rsvps.filter(r => !r.ignored);
+    const deletedRsvps = rsvps.filter(r => r.ignored);
     const total = activeRsvps.length;
     const coming = activeRsvps.filter(r => r.attending).length;
     const notComing = total - coming;
@@ -22,7 +24,7 @@ router.get('/', basicAuth, async (req, res) => {
       return sum + 1 + additional;
     }, 0);
 
-    res.render('dashboard', { rsvps, total, coming, notComing, totalGuests });
+    res.render('dashboard', { rsvps: activeRsvps, deleted: deletedRsvps, total, coming, notComing, totalGuests });
   } catch (err) {
     console.error('Admin dashboard error:', err);
     res.status(500).send('Fehler beim Laden des Dashboards.');
