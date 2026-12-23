@@ -22,14 +22,17 @@
     .guests-list li { margin-bottom: 0.2rem; }
     .empty { text-align: center; color: #999; padding: 3rem; }
     .timestamp { font-size: 0.8rem; color: #999; }
-    .btn { font-size: 0.75rem; padding: 0.2rem 0.5rem; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; background: #fff; color: #666; margin-right: 0.35rem; }
+    .btn { font-size: 0.75rem; padding: 0.2rem 0.5rem; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; background: #fff; color: #666; }
     .btn:hover { background: #eee; }
+    /* gap (not margin) so buttons wrapping onto a second line on narrow
+       screens still get vertical spacing, not just horizontal */
+    .actions { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
     .btn-delete { color: #b91c1c; border-color: #fca5a5; }
     .btn-delete:hover { background: #fee2e2; }
     .btn-restore { color: #15803d; border-color: #86efac; }
     .btn-restore:hover { background: #d1fae5; }
-    .btn-primary { background: #1c1917; border-color: #1c1917; color: #fff; }
-    .btn-primary:hover { background: #44403c; }
+    .btn-primary { background: #15803d; border-color: #15803d; color: #fff; }
+    .btn-primary:hover { background: #166534; }
     /* Soft-deleted entries, listed separately at the bottom */
     .deleted-section { margin-top: 2rem; }
     .deleted-section h2 { font-size: 1rem; color: #666; margin-bottom: 0.75rem; }
@@ -41,12 +44,14 @@
     .field { display: block; margin-bottom: 0.9rem; font-size: 0.85rem; font-weight: 600; }
     .field input, .field select, .field textarea { display: block; width: 100%; margin-top: 0.25rem; padding: 0.5rem; border: 1px solid #d6d3d1; border-radius: 4px; font: inherit; font-weight: 400; }
     .field textarea { min-height: 5rem; resize: vertical; }
-    .guests-fieldset { border: 1px solid #e5e2dd; border-radius: 4px; padding: 0.75rem; margin-bottom: 0.9rem; }
+    /* fieldset defaults to min-inline-size: min-content, which keeps it from
+       shrinking and overflows the modal with the guest rows inside */
+    .guests-fieldset { border: 1px solid #e5e2dd; border-radius: 4px; padding: 0.75rem; margin-bottom: 0.9rem; min-inline-size: 0; }
     .guests-fieldset legend { font-size: 0.85rem; font-weight: 600; padding: 0 0.35rem; }
     .guest-row { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
     .guest-row input { flex: 1; min-width: 0; padding: 0.5rem; border: 1px solid #d6d3d1; border-radius: 4px; font: inherit; font-size: 0.9rem; }
     .form-error { color: #b91c1c; font-size: 0.85rem; margin-bottom: 0.75rem; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+    .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
   </style>
 </head>
 <body>
@@ -72,9 +77,9 @@
   </div>
 
   <% if (rsvps.length === 0 && deleted.length === 0) { %>
-    <div class="empty">Noch keine RSVPs eingegangen.</div>
+    <div class="empty">Noch keine RSVPs eingegangen</div>
   <% } else if (rsvps.length === 0) { %>
-    <div class="empty">Keine aktiven Einträge.</div>
+    <div class="empty">Keine aktiven Einträge</div>
   <% } else { %>
     <table>
       <thead>
@@ -108,8 +113,10 @@
             <td><%= r.message || '—' %></td>
             <td class="timestamp"><%= new Date(r.created_at).toLocaleString('de-DE') %></td>
             <td>
-              <button class="btn" data-action="edit" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">Bearbeiten</button>
-              <button class="btn btn-delete" data-action="delete" data-id="<%= r.id %>">Löschen</button>
+              <div class="actions">
+                <button class="btn" data-action="edit" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">Bearbeiten</button>
+                <button class="btn btn-delete" data-action="delete" data-id="<%= r.id %>">Löschen</button>
+              </div>
             </td>
           </tr>
         <% }) %>
@@ -120,7 +127,7 @@
   <div class="deleted-section">
     <h2>Gelöschte Einträge (<%= deleted.length %>)</h2>
     <% if (deleted.length === 0) { %>
-      <div class="empty">Keine.</div>
+      <div class="empty">Keine</div>
     <% } else { %>
       <table>
         <thead>
@@ -154,8 +161,10 @@
               <td><%= r.message || '—' %></td>
               <td class="timestamp"><%= new Date(r.created_at).toLocaleString('de-DE') %></td>
               <td>
-                <button class="btn" data-action="edit" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">Bearbeiten</button>
-                <button class="btn btn-restore" data-action="restore" data-id="<%= r.id %>">Wiederherstellen</button>
+                <div class="actions">
+                  <button class="btn" data-action="edit" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">Bearbeiten</button>
+                  <button class="btn btn-restore" data-action="restore" data-id="<%= r.id %>">Wiederherstellen</button>
+                </div>
               </td>
             </tr>
           <% }) %>
@@ -254,7 +263,7 @@
     div.innerHTML =
       '<input placeholder="Name" value="' + esc(g.name) + '">' +
       '<input placeholder="Essen" value="' + esc(g.food_preference) + '">' +
-      '<button type="button" class="btn">Entfernen</button>';
+      '<button type="button" class="btn btn-delete">Entfernen</button>';
     div.querySelector('button').addEventListener('click', () => div.remove());
     return div;
   }
