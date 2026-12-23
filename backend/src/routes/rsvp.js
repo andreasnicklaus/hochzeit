@@ -63,13 +63,35 @@ router.delete('/:id', basicAuth, async (req, res) => {
 router.patch('/:id', basicAuth, async (req, res) => {
   try {
     const { id } = req.params;
-    const { ignored } = req.body;
+    const { ignored, name, attending, food_preference, additional_guests, message } = req.body;
 
-    if (typeof ignored !== 'boolean') {
-      return res.status(400).json({ error: 'ignored muss ein Boolean sein.' });
+    // Soft delete / restore: only the `ignored` flag is sent
+    if (name === undefined && attending === undefined) {
+      if (typeof ignored !== 'boolean') {
+        return res.status(400).json({ error: 'ignored muss ein Boolean sein.' });
+      }
+      await pool.query('UPDATE rsvps SET ignored = $1 WHERE id = $2', [ignored, id]);
+      return res.json({ success: true });
     }
 
-    await pool.query('UPDATE rsvps SET ignored = $1 WHERE id = $2', [ignored, id]);
+    // Full edit — same validation as create, `created_at` stays untouched
+    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+      return res.status(400).json({ error: 'Name ist erforderlich.' });
+    }
+    if (typeof attending !== 'boolean') {
+      return res.status(400).json({ error: 'Teilnahme ist erforderlich.' });
+    }
+
+    const guests = (Array.isArray(additional_guests) ? additional_guests : [])
+      .filter(g => g && typeof g.name === 'string' && g.name.trim())
+      .map(g => ({ name: g.name.trim(), food_preference: String(g.food_preference || '').trim() }));
+
+    await pool.query(
+      `UPDATE rsvps
+       SET name = $1, attending = $2, food_preference = $3, additional_guests = $4::jsonb, message = $5
+       WHERE id = $6`,
+      [name.trim(), attending, (food_preference || '').trim(), JSON.stringify(guests), (message || '').trim(), id]
+    );
     res.json({ success: true });
   } catch (err) {
     console.error('Update RSVP error:', err);
