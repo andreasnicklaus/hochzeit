@@ -33,6 +33,12 @@
     .btn-restore:hover { background: #d1fae5; }
     .btn-primary { background: #15803d; border-color: #15803d; color: #fff; }
     .btn-primary:hover { background: #166534; }
+    /* free text can push the table's min-content past the card breakpoint */
+    .table-wrap { overflow-x: auto; }
+    .cell-message, .cell-food, .cell-guests { overflow-wrap: anywhere; }
+    /* chevron + three-dot menu only exist in the mobile card layout */
+    .row-menu, .chevron { display: none; }
+    .chevron { border: 0; background: none; cursor: pointer; padding: 0; }
     /* Soft-deleted entries, listed separately at the bottom */
     .deleted-section { margin-top: 2rem; }
     .deleted-section h2 { font-size: 1rem; color: #666; margin-bottom: 0.75rem; }
@@ -52,6 +58,52 @@
     .guest-row input { flex: 1; min-width: 0; padding: 0.5rem; border: 1px solid #d6d3d1; border-radius: 4px; font: inherit; font-size: 0.9rem; }
     .form-error { color: #b91c1c; font-size: 0.85rem; margin-bottom: 0.75rem; }
     .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+
+    /* --- Phone layout: the table becomes a list of expandable cards --- */
+    @media (max-width: 899px) {
+      body { padding: 1rem; }
+      /* don't clip the row menu, which is positioned outside its row */
+      .table-wrap { overflow: visible; }
+      table { display: block; overflow: visible; }
+      thead { display: none; }
+      tbody { display: block; }
+      .rsvp-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 0.4rem 0.6rem;
+        align-items: center;
+        padding: 0.75rem 1rem;
+        border-bottom: 1px solid #e5e2dd;
+      }
+      .rsvp-row:last-child { border-bottom: 0; }
+      .rsvp-row > td { padding: 0; border: 0; }
+      /* headline stays on one line; detail cells flow below it when opened */
+      .cell-name { grid-row: 1; grid-column: 1; overflow-wrap: anywhere; }
+      .cell-attending { grid-row: 1; grid-column: 2; }
+      .cell-actions { grid-row: 1; grid-column: 3; display: flex; gap: 0.25rem; align-items: center; justify-content: flex-end; }
+      .cell-detail { grid-column: 1 / -1; display: none; padding-top: 0.15rem; }
+      .rsvp-row.open .cell-detail { display: block; }
+      .cell-detail::before { content: attr(data-label) ": "; color: #999; font-size: 0.75rem; }
+      /* desktop keeps its visible buttons, phones get the menu */
+      .actions-desktop { display: none; }
+      .row-menu, .chevron { display: block; }
+      /* touch targets (Apple 44px / Android 48dp) */
+      .btn { min-height: 44px; padding: 0.5rem 0.9rem; font-size: 0.875rem; }
+      .btn-menu, .chevron { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; font-size: 1.25rem; color: #666; cursor: pointer; }
+      /* three-dot menu */
+      .row-menu { position: relative; }
+      .row-menu summary { list-style: none; cursor: pointer; }
+      .row-menu summary::-webkit-details-marker { display: none; }
+      .menu-pop {
+        position: absolute; right: 0; top: calc(100% + 4px); z-index: 5;
+        display: flex; flex-direction: column; min-width: 11rem;
+        background: #fff; border: 1px solid #e5e2dd; border-radius: 6px;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+      }
+      .menu-pop .btn { border: 0; border-radius: 0; text-align: left; }
+      /* 90vh can exceed the visible area once mobile browser chrome shows */
+      .modal { max-height: calc(100dvh - 2rem); }
+    }
   </style>
 </head>
 <body>
@@ -81,6 +133,7 @@
   <% } else if (rsvps.length === 0) { %>
     <div class="empty">Keine aktiven Einträge</div>
   <% } else { %>
+    <div class="table-wrap">
     <table>
       <thead>
         <tr>
@@ -95,11 +148,12 @@
       </thead>
       <tbody>
         <% rsvps.forEach(r => { %>
-          <tr>
-            <td><strong><%= r.name %></strong></td>
-            <td><span class="badge badge-<%= r.attending ? 'yes' : 'no' %>"><%= r.attending_label %></span></td>
-            <td><%= r.food_preference || '—' %></td>
-            <td>
+          <%# payload lives on the row so the desktop button and the mobile menu share it %>
+          <tr class="rsvp-row" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">
+            <td class="cell-name"><strong><%= r.name %></strong></td>
+            <td class="cell-attending"><span class="badge badge-<%= r.attending ? 'yes' : 'no' %>"><%= r.attending_label %></span></td>
+            <td class="cell-detail cell-food" data-label="Essen"><%= r.food_preference || '—' %></td>
+            <td class="cell-detail cell-guests" data-label="Weitere Gäste">
               <% if (r.additional_guests && r.additional_guests.length > 0) { %>
                 <ul class="guests-list">
                   <% r.additional_guests.forEach(g => { %>
@@ -110,18 +164,27 @@
                 —
               <% } %>
             </td>
-            <td><%= r.message || '—' %></td>
-            <td class="timestamp"><%= new Date(r.created_at).toLocaleString('de-DE') %></td>
-            <td>
-              <div class="actions">
-                <button class="btn" data-action="edit" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">Bearbeiten</button>
+            <td class="cell-detail cell-message" data-label="Nachricht"><%= r.message || '—' %></td>
+            <td class="cell-detail cell-time timestamp" data-label="Eingegangen"><%= new Date(r.created_at).toLocaleString('de-DE') %></td>
+            <td class="cell-actions">
+              <div class="actions actions-desktop">
+                <button class="btn" data-action="edit">Bearbeiten</button>
                 <button class="btn btn-delete" data-action="delete" data-id="<%= r.id %>">Löschen</button>
               </div>
+              <details class="row-menu">
+                <summary class="btn btn-menu" aria-label="Aktionen">⋮</summary>
+                <div class="menu-pop">
+                  <button class="btn" data-action="edit">Bearbeiten</button>
+                  <button class="btn btn-delete" data-action="delete" data-id="<%= r.id %>">Löschen</button>
+                </div>
+              </details>
+              <button class="chevron" data-action="toggle" aria-expanded="false" aria-label="Details anzeigen">▾</button>
             </td>
           </tr>
         <% }) %>
       </tbody>
     </table>
+    </div>
   <% } %>
 
   <div class="deleted-section">
@@ -129,47 +192,57 @@
     <% if (deleted.length === 0) { %>
       <div class="empty">Keine</div>
     <% } else { %>
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Teilnahme</th>
-            <th>Essen</th>
-            <th>Weitere Gäste</th>
-            <th>Nachricht</th>
-            <th>Eingegangen</th>
-            <th>Aktionen</th>
-          </tr>
-        </thead>
-        <tbody>
-          <% deleted.forEach(r => { %>
-            <tr>
-              <td><strong><%= r.name %></strong></td>
-              <td><span class="badge badge-<%= r.attending ? 'yes' : 'no' %>"><%= r.attending_label %></span></td>
-              <td><%= r.food_preference || '—' %></td>
-              <td>
-                <% if (r.additional_guests && r.additional_guests.length > 0) { %>
-                  <ul class="guests-list">
-                    <% r.additional_guests.forEach(g => { %>
-                      <li><%= g.name %><%= g.food_preference ? ' — ' + g.food_preference : '' %></li>
-                    <% }) %>
-                  </ul>
-                <% } else { %>
-                  —
-                <% } %>
-              </td>
-              <td><%= r.message || '—' %></td>
-              <td class="timestamp"><%= new Date(r.created_at).toLocaleString('de-DE') %></td>
-              <td>
-                <div class="actions">
-                  <button class="btn" data-action="edit" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">Bearbeiten</button>
+    <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Teilnahme</th>
+          <th>Essen</th>
+          <th>Weitere Gäste</th>
+          <th>Nachricht</th>
+          <th>Eingegangen</th>
+          <th>Aktionen</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% deleted.forEach(r => { %>
+          <tr class="rsvp-row" data-rsvp="<%= JSON.stringify({ id: r.id, name: r.name, attending: r.attending, food_preference: r.food_preference, message: r.message, additional_guests: r.additional_guests || [] }) %>">
+            <td class="cell-name"><strong><%= r.name %></strong></td>
+            <td class="cell-attending"><span class="badge badge-<%= r.attending ? 'yes' : 'no' %>"><%= r.attending_label %></span></td>
+            <td class="cell-detail cell-food" data-label="Essen"><%= r.food_preference || '—' %></td>
+            <td class="cell-detail cell-guests" data-label="Weitere Gäste">
+              <% if (r.additional_guests && r.additional_guests.length > 0) { %>
+                <ul class="guests-list">
+                  <% r.additional_guests.forEach(g => { %>
+                    <li><%= g.name %><%= g.food_preference ? ' — ' + g.food_preference : '' %></li>
+                  <% }) %>
+                </ul>
+              <% } else { %>
+                —
+              <% } %>
+            </td>
+            <td class="cell-detail cell-message" data-label="Nachricht"><%= r.message || '—' %></td>
+            <td class="cell-detail cell-time timestamp" data-label="Eingegangen"><%= new Date(r.created_at).toLocaleString('de-DE') %></td>
+            <td class="cell-actions">
+              <div class="actions actions-desktop">
+                <button class="btn" data-action="edit">Bearbeiten</button>
+                <button class="btn btn-restore" data-action="restore" data-id="<%= r.id %>">Wiederherstellen</button>
+              </div>
+              <details class="row-menu">
+                <summary class="btn btn-menu" aria-label="Aktionen">⋮</summary>
+                <div class="menu-pop">
+                  <button class="btn" data-action="edit">Bearbeiten</button>
                   <button class="btn btn-restore" data-action="restore" data-id="<%= r.id %>">Wiederherstellen</button>
                 </div>
-              </td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
+              </details>
+              <button class="chevron" data-action="toggle" aria-expanded="false" aria-label="Details anzeigen">▾</button>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
     <% } %>
   </div>
 
@@ -219,11 +292,16 @@
     return res;
   }
 
-  // --- Delete (2-step via confirm) / restore ---
+  // --- Delete (2-step via confirm) / restore / expand row ---
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const id = btn.dataset.id;
+
+    if (btn.dataset.action === 'toggle') {
+      const row = btn.closest('tr');
+      btn.setAttribute('aria-expanded', String(row.classList.toggle('open')));
+    }
 
     if (btn.dataset.action === 'delete') {
       if (!confirm('Diesen Eintrag wirklich löschen?')) return;
@@ -243,6 +321,22 @@
         alert('Fehler beim Wiederherstellen.');
       }
     }
+  });
+
+  // --- Row tap expands the card (mobile); chevron is the visible hint ---
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest('.rsvp-row');
+    if (!row || e.target.closest('button, summary, details, a, input')) return;
+    const open = row.classList.toggle('open');
+    const chevron = row.querySelector('.chevron');
+    if (chevron) chevron.setAttribute('aria-expanded', String(open));
+  });
+
+  // --- Close an open three-dot menu when tapping outside it ---
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('.row-menu[open]').forEach(d => {
+      if (!d.contains(e.target)) d.open = false;
+    });
   });
 
   // --- Edit modal ---
@@ -278,7 +372,10 @@
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action="edit"]');
     if (!btn) return;
-    const r = JSON.parse(btn.dataset.rsvp);
+    // payload sits on the row so desktop button and mobile menu share it
+    const r = JSON.parse(btn.closest('tr').dataset.rsvp);
+    const menu = btn.closest('details');
+    if (menu) menu.open = false;
     editingId = r.id;
     nameInput.value = r.name;
     attendingSelect.value = String(r.attending);
@@ -293,7 +390,13 @@
 
   document.getElementById('cancel-edit').addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+  // Escape closes an open row menu first, then the modal
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const openMenu = document.querySelector('.row-menu[open]');
+    if (openMenu) { openMenu.open = false; return; }
+    if (!modal.hidden) closeModal();
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
